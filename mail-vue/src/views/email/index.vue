@@ -12,6 +12,20 @@
                actionLeft="4px"
                @jump="jumpContent"
   >
+    <template #first>
+      <div class="source-filter-bar">
+        <button
+            v-for="opt in sourceOptions"
+            :key="opt.value || 'all'"
+            type="button"
+            class="source-chip"
+            :class="[opt.value ? `is-${opt.value}` : 'is-all', { active: (emailStore.searchParams.source || '') === opt.value }]"
+            @click="selectSource(opt.value)"
+        >
+          {{ $t(opt.labelKey) }}
+        </button>
+      </div>
+    </template>
   </emailScroll>
 </template>
 
@@ -36,6 +50,18 @@ const emailStore = useEmailStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 const scroll = ref({})
+const sourceOptions = [
+  { value: '', labelKey: 'sourceAll' },
+  { value: 'direct', labelKey: 'sourceDirect' },
+  { value: 'gmail', labelKey: 'sourceGmail' },
+  { value: 'hotmail', labelKey: 'sourceHotmail' },
+  { value: 'icloud', labelKey: 'sourceIcloud' },
+]
+
+function selectSource(source) {
+  if ((emailStore.searchParams.source || '') === source) return
+  emailStore.setSearchParams({ source })
+}
 onMounted(() => {
   emailStore.emailScroll = scroll;
   latest()
@@ -76,7 +102,7 @@ async function latest() {
     }
 
     const searchParams = emailStore.searchParams
-    if (searchParams.text || searchParams.startDate || searchParams.endDate) {
+    if (searchParams.text || searchParams.startDate || searchParams.endDate || searchParams.source) {
       continue
     }
 
@@ -150,5 +176,58 @@ function getEmailList(emailId, size) {
 <style>
 .icon {
   cursor: pointer;
+}
+
+.source-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 4px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.source-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.source-chip {
+  border: 1px solid var(--el-border-color);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.source-chip:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+.source-chip.active {
+  background: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+  color: #fff;
+}
+
+.source-chip.is-gmail.active {
+  background: #d93025;
+  border-color: #d93025;
+}
+
+.source-chip.is-hotmail.active {
+  background: #0078d4;
+  border-color: #0078d4;
+}
+
+.source-chip.is-icloud.active {
+  background: #008299;
+  border-color: #008299;
 }
 </style>

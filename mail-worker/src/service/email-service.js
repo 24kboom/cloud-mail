@@ -27,6 +27,7 @@ import telegramService from './telegram-service';
 import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
+import { normalizeSourceFilter } from '../utils/source-utils';
 
 const emailService = {
 
@@ -44,7 +45,10 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			source,
 		} = params;
+
+		source = normalizeSourceFilter(source);
 
 		size = Number(size);
 		type = Number(type);
@@ -92,6 +96,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			source,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -103,6 +108,7 @@ const emailService = {
 			searchType,
 			startDate,
 			endDate,
+			source,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -224,6 +230,7 @@ const emailService = {
 		searchType,
 		startDate,
 		endDate,
+		source,
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
@@ -233,6 +240,11 @@ const emailService = {
 		];
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
+		}
+		if (source === 'direct') {
+			conditions.push(or(eq(email.source, 'direct'), eq(email.source, '')));
+		} else if (source) {
+			conditions.push(eq(email.source, source));
 		}
 		if (withCursor && emailId) {
 			conditions.push(timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId));
@@ -1504,16 +1516,44 @@ const emailService = {
 
 	async translate(c, params, userId) {
 		const { emailId, targetLang } = params;
+		const numericEmailId = Number(emailId);
 		const lang = String(targetLang || 'zh').slice(0, 8);
 		const row = await orm(c).select({ subject: email.subject, text: email.text, content: email.content }).from(email)
-			.where(and(eq(email.userId, userId), eq(email.emailId, Number(emailId)))).get();
+			.where(and(eq(email.userId, userId), eq(email.emailId, numericEmailId))).get();
 		if (!row) {
 			throw new BizError(t('emailNotExist'));
 		}
+
+		const model = String(c.env?.DEEPSEEK_MODEL || 'deepseek-flash').trim();
+		const cacheKey = `${kvConst.TRANSLATE_CACHE}${numericEmailId}:${lang}:${model}`;
+
+		if (c.env?.kv) {
+			try {
+				const cached = await c.env.kv.get(cacheKey, 'json');
+				if (cached && typeof cached.text === 'string') {
+					return cached;
+				}
+			} catch (e) {
+				console.warn('读取翻译缓存失败，将直接调用模型:', e?.message || e);
+			}
+		}
+
 		const bodyText = (row.text && row.text.trim()) ? row.text : emailUtils.htmlToText(row.content || '');
-		const subjectRes = await aiService.translateText(c, row.subject || '', lang);
-		const bodyRes = await aiService.translateText(c, bodyText.slice(0, 20000), lang);
-		return { subject: subjectRes.text, text: bodyRes.text, sourceLang: bodyRes.sourceLang };
+		const result = await aiService.translateEmailWithDeepSeek(c, {
+			subject: row.subject || '',
+			text: bodyText,
+			targetLang: lang
+		});
+
+		if (c.env?.kv && (result.subject || result.text)) {
+			try {
+				await c.env.kv.put(cacheKey, JSON.stringify(result), { expirationTtl: 7 * 24 * 3600 });
+			} catch (e) {
+				console.warn('写入翻译缓存失败:', e?.message || e);
+			}
+		}
+
+		return result;
 	}
 };
 

@@ -83,6 +83,7 @@
                   <div class="email-text">
                     <span class="email-subject" :style="(item.unread === EmailUnreadEnum.UNREAD && showUnread)  ? 'font-weight: bold' : ''">
                       <div class="unread" v-if="!isMobile && (item.unread === EmailUnreadEnum.UNREAD && showUnread) "/>
+                      <span v-if="item.source && item.source !== 'direct'" :class="['source-tag', `source-${item.source}`]">{{ sourceLabelMap[item.source] || item.source }}</span>
                       <span v-if="item.code" class="code-tag" @click.stop="copyCode(item.code)">[{{ t('codeLabel') }}{{ item.code }}]</span>
                       <span class="subject-text">
                         <slot name="subject" :email="item" >
@@ -247,6 +248,12 @@ import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
 import { UseVirtualList } from '@vueuse/components'
 import { useScroll } from '@vueuse/core'
+
+const sourceLabelMap = {
+  gmail: 'Gmail',
+  hotmail: 'Hotmail',
+  icloud: 'iCloud',
+}
 
 const props = defineProps({
   getEmailList: Function,
@@ -1238,6 +1245,35 @@ function renderHighlight(value) {
         @media (min-width: 1367px) {
           padding-left: 5px;
         }
+      }
+
+      .source-tag {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        height: 18px;
+        line-height: 18px;
+        padding: 0 6px;
+        margin-right: 4px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+      }
+
+      .source-tag.source-gmail {
+        color: #d93025;
+        background: rgba(217, 48, 37, 0.12);
+      }
+
+      .source-tag.source-hotmail {
+        color: #0078d4;
+        background: rgba(0, 120, 212, 0.12);
+      }
+
+      .source-tag.source-icloud {
+        color: #008299;
+        background: rgba(0, 130, 153, 0.12);
       }
 
       .code-tag {

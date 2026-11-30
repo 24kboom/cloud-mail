@@ -23,6 +23,7 @@ export const useEmailStore = defineStore('email', {
             type: 'subject',
             startDate: '',
             endDate: '',
+            source: '',
         },
     }),
     persist: {

@@ -23,6 +23,7 @@ export const emailBriefColumns = {
 	emailId: email.emailId,
 	sendEmail: email.sendEmail,
 	name: email.name,
+	source: email.source,
 	subject: email.subject,
 	code: email.code,
 	recipient: email.recipient,

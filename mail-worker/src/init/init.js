@@ -34,8 +34,22 @@ const dbInit = {
 		await this.v3_3DB(c);
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
+		await this.v3_6SourceDB(c);
 		await settingService.refresh(c);
 		return c.text('success');
+	},
+
+	async v3_6SourceDB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN source TEXT NOT NULL DEFAULT '';`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+		try {
+			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_source ON email(user_id, source, email_id)`).run();
+		} catch (e) {
+			console.warn(`跳过索引：${e.message}`);
+		}
 	},
 
 	async v3_5DB(c) {

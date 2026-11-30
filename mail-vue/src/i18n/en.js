@@ -395,6 +395,11 @@ const en = {
     clientId: 'Client ID',
     clientSecret: 'Client Secret',
     notOwner: 'Base email does not belong to you',
+    sourceAll: 'All',
+    sourceDirect: 'Direct',
+    sourceGmail: 'Gmail',
+    sourceHotmail: 'Hotmail',
+    sourceIcloud: 'iCloud',
 }
 
 export default en
