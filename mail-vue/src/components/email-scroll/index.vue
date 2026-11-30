@@ -139,7 +139,12 @@
                        :showStatus="showStatus"
                        :showUserInfo="showUserInfo"
                        :type="type"/>
-      <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
+      <div class="empty" v-if="loadError && emailList.length === 0 && !loading && !firstLoad">
+        <el-empty :image-size="isMobile ? 120 : null" :description="loadError">
+          <el-button type="primary" size="small" @click="refreshList">{{ $t('refresh') || '重试' }}</el-button>
+        </el-empty>
+      </div>
+      <div class="empty" v-else-if="noLoading && emailList.length === 0 && !loading">
         <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
       </div>
     </div>
@@ -330,7 +335,9 @@ const latestEmail = ref(null)
 const scrollbarRef = ref(null)
 // iPad can report a Mac platform when requesting desktop websites.
 const isMacOS = /Mac/.test(navigator.platform) && navigator.maxTouchPoints <= 1
-let reqLock = false
+let requestSeq = 0
+let pagingLock = false
+const loadError = ref('')
 let isMobile = ref(innerWidth < 1367)
 let skeletonRows = 0
 const timePaddingRight = ref('');
@@ -829,47 +836,46 @@ function jumpDetails(email) {
 
 
 function getEmailList(refresh = false) {
-
-  if (reqLock) return;
-
   let emailId = emailList.length > 0 ? emailList.at(-1).emailId : 0;
 
-  reqLock = true
-
   if (!refresh) {
-
-    if (loading.value || noLoading.value) {
-      reqLock = false
-      return
+    if (pagingLock || loading.value || noLoading.value) {
+      return;
     }
-
+    pagingLock = true;
   } else {
-    getSkeletonRows()
-    emailId = 0
-    loading.value = true
-    scrollTop = 0
+    getSkeletonRows();
+    emailId = 0;
+    loading.value = true;
+    noLoading.value = false;
+    followLoading.value = false;
+    pagingLock = false;
+    scrollTop = 0;
   }
 
+  loadError.value = '';
+  const seq = ++requestSeq;
+
   if (emailList.length === 0) {
-    loading.value = true
+    loading.value = true;
   } else {
     followLoading.value = !refresh;
   }
   let start = Date.now();
 
   props.getEmailList(emailId, queryParam.size).then(async data => {
+    if (seq !== requestSeq) return;
     let end = Date.now();
     let duration = end - start;
     if (duration < 300 && !emailId) {
         await sleep(300 - duration)
     }
-    firstLoad.value = false
+    if (seq !== requestSeq) return;
 
-    let list = data.list.map(item => ({
+    let list = (data?.list || []).map(item => ({
       ...item,
       checked: false
     }));
-
 
     if (refresh) {
       emailList.length = 0
@@ -881,13 +887,23 @@ function getEmailList(refresh = false) {
     emailList.push(...list);
     if (refresh) scrollbarRef.value?.setScrollTop(0);
 
-    noLoading.value = data.list.length < queryParam.size;
-    followLoading.value = data.list.length >= queryParam.size;
+    noLoading.value = list.length < queryParam.size;
+    followLoading.value = list.length >= queryParam.size;
 
     total.value = data.total;
+  }).catch(err => {
+    if (seq !== requestSeq) return;
+    followLoading.value = false;
+    const msg = err?.message || t('reqFailErrorMsg');
+    loadError.value = msg;
+    if (emailList.length === 0) {
+      noLoading.value = false;
+    }
   }).finally(() => {
-    loading.value = false
-    reqLock = false
+    if (seq !== requestSeq) return;
+    firstLoad.value = false;
+    loading.value = false;
+    pagingLock = false;
   })
 }
 

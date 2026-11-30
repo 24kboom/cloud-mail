@@ -46,7 +46,10 @@ const dbInit = {
 			console.warn(`跳过字段：${e.message}`);
 		}
 		try {
-			await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_source ON email(user_id, source, email_id)`).run();
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_source ON email(user_id, source, email_id)`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_list_source ON email(user_id, type, is_del, source, email_id)`)
+			]);
 		} catch (e) {
 			console.warn(`跳过索引：${e.message}`);
 		}
