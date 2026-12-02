@@ -24,6 +24,7 @@ export const emailBriefColumns = {
 	sendEmail: email.sendEmail,
 	name: email.name,
 	source: email.source,
+	folderId: email.folderId,
 	subject: email.subject,
 	code: email.code,
 	recipient: email.recipient,

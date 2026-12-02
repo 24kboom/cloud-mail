@@ -35,8 +35,52 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6SourceDB(c);
+		await this.v3_7FolderDB(c);
 		await settingService.refresh(c);
 		return c.text('success');
+	},
+
+	async v3_7FolderDB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE email ADD COLUMN folder_id INTEGER NOT NULL DEFAULT 0;`).run();
+		} catch (e) {
+			console.warn(`跳过字段：${e.message}`);
+		}
+		try {
+			await c.env.db.batch([
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_email_user_folder ON email(user_id, folder_id, type, is_del, email_id)`),
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS folder (
+						folder_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						user_id INTEGER NOT NULL,
+						name TEXT NOT NULL,
+						color TEXT NOT NULL DEFAULT '',
+						sort INTEGER NOT NULL DEFAULT 0,
+						create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+						is_del INTEGER NOT NULL DEFAULT 0
+					)
+				`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_folder_user ON folder(user_id, is_del, sort, folder_id)`),
+				c.env.db.prepare(`
+					CREATE TABLE IF NOT EXISTS folder_rule (
+						rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
+						user_id INTEGER NOT NULL,
+						folder_id INTEGER NOT NULL,
+						name TEXT NOT NULL DEFAULT '',
+						match_mode TEXT NOT NULL DEFAULT 'all',
+						match_from TEXT NOT NULL DEFAULT '',
+						match_subject TEXT NOT NULL DEFAULT '',
+						match_source TEXT NOT NULL DEFAULT '',
+						priority INTEGER NOT NULL DEFAULT 100,
+						enabled INTEGER NOT NULL DEFAULT 1,
+						create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+					)
+				`),
+				c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_folder_rule_user ON folder_rule(user_id, enabled, priority, rule_id)`)
+			]);
+		} catch (e) {
+			console.warn(`跳过文件夹表/索引：${e.message}`);
+		}
 	},
 
 	async v3_6SourceDB(c) {

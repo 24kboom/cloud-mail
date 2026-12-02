@@ -27,6 +27,7 @@ import telegramService from './telegram-service';
 import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import verifyUtils from '../utils/verify-utils';
+import folderService from './folder-service';
 import { normalizeSourceFilter } from '../utils/source-utils';
 
 const emailService = {
@@ -46,9 +47,14 @@ const emailService = {
 			startDate,
 			endDate,
 			source,
+			folderId,
 		} = params;
 
 		source = normalizeSourceFilter(source);
+		folderId = Number(folderId);
+		if (isNaN(folderId) || folderId < 0) {
+			folderId = 0;
+		}
 
 		size = Number(size);
 		type = Number(type);
@@ -97,6 +103,7 @@ const emailService = {
 			startDate,
 			endDate,
 			source,
+			folderId,
 		});
 		const countFilters = this.emailListFilters({
 			userId,
@@ -109,6 +116,7 @@ const emailService = {
 			startDate,
 			endDate,
 			source,
+			folderId,
 		});
 		const columns = full ? emailListColumns : emailBriefColumns;
 
@@ -156,7 +164,8 @@ const emailService = {
 				eq(email.userId, userId),
 				eq(email.type, type),
 				eq(email.isDel, isDel.NORMAL),
-				allReceive ? undefined : eq(email.accountId, accountId)
+				type === emailConst.type.RECEIVE ? eq(email.folderId, folderId) : undefined,
+				(allReceive || (type === emailConst.type.RECEIVE && folderId > 0)) ? undefined : eq(email.accountId, accountId)
 			))
 			.orderBy(desc(email.emailId)).limit(1).get();
 
@@ -231,6 +240,7 @@ const emailService = {
 		startDate,
 		endDate,
 		source,
+		folderId = 0,
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
@@ -238,7 +248,11 @@ const emailService = {
 			eq(email.isDel, isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
-		if (!allReceive) {
+		if (type === emailConst.type.RECEIVE) {
+			conditions.push(eq(email.folderId, folderId));
+		}
+		// 自定义文件夹为用户级全局视图，跨子账号汇总；收件箱/已发送仍遵循账号切换与 allReceive
+		if (!allReceive && !(type === emailConst.type.RECEIVE && folderId > 0)) {
 			conditions.push(eq(email.accountId, accountId));
 		}
 		if (source === 'direct') {
@@ -1191,8 +1205,12 @@ const emailService = {
 	},
 
 	async latest(c, params, userId) {
-		let { emailId, accountId, allReceive } = params;
+		let { emailId, accountId, allReceive, folderId } = params;
 		allReceive = Number(allReceive);
+		folderId = Number(folderId);
+		if (isNaN(folderId) || folderId < 0) {
+			folderId = 0;
+		}
 
 		if (isNaN(allReceive)) {
 			let accountRow = await accountService.selectById(c, accountId);
@@ -1210,7 +1228,8 @@ const emailService = {
 					eq(email.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
 					eq(account.isDel, isDel.NORMAL),
-					allReceive ? undefined : eq(email.accountId, accountId),
+					eq(email.folderId, folderId),
+					(allReceive || folderId > 0) ? undefined : eq(email.accountId, accountId),
 					eq(email.type, emailConst.type.RECEIVE)
 				))
 			.orderBy(desc(email.emailId))
@@ -1512,6 +1531,31 @@ const emailService = {
 	async read(c, params, userId) {
 		const { emailIds } = params;
 		await orm(c).update(email).set({ unread: emailConst.unread.READ }).where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)));
+	},
+
+	async moveToFolder(c, params, userId) {
+		const rawIds = Array.isArray(params?.emailIds) ? params.emailIds : [params?.emailIds];
+		const emailIds = rawIds.map(Number).filter(id => Number.isFinite(id) && id > 0);
+		const folderId = Number(params?.folderId ?? 0);
+
+		if (emailIds.length === 0) {
+			throw new BizError('请选择需要移动的邮件');
+		}
+		if (isNaN(folderId) || folderId < 0) {
+			throw new BizError('无效的目标文件夹');
+		}
+		if (folderId > 0) {
+			const target = await folderService.selectFolderById(c, folderId, userId);
+			if (!target) {
+				throw new BizError('目标文件夹不存在');
+			}
+		}
+
+		await orm(c)
+			.update(email)
+			.set({ folderId })
+			.where(and(eq(email.userId, userId), inArray(email.emailId, emailIds)))
+			.run();
 	},
 
 	async translate(c, params, userId) {

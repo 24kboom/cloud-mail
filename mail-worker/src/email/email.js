@@ -12,6 +12,7 @@ import userService from '../service/user-service';
 import telegramService from '../service/telegram-service';
 import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
+import folderService from '../service/folder-service';
 import { resolveEmailSource } from '../utils/source-utils';
 
 export async function email(message, env, ctx) {
@@ -112,6 +113,15 @@ export async function email(message, env, ctx) {
 			senderEmail: message.from || '',
 			headers: email.headers
 		});
+		const autoFolderId = account
+			? await folderService.resolveAutoFolderId({ env }, account.userId, {
+				sendEmail: fromAddress,
+				name: email.from?.name || emailUtils.getName(fromAddress),
+				senderEmail: message.from || '',
+				subject: email.subject || '',
+				source
+			})
+			: 0;
 
 		const params = {
 			toEmail: message.to,
@@ -120,6 +130,7 @@ export async function email(message, env, ctx) {
 			name: email.from?.name || emailUtils.getName(fromAddress),
 			senderEmail: message.from || '',
 			source,
+			folderId: autoFolderId,
 			subject: email.subject,
 			code,
 			content: email.html,

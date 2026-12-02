@@ -18,6 +18,34 @@
         <Icon v-perm="'email:delete'" class="icon delete" icon="fluent:mail-read-20-regular" width="21" height="21"
               v-if="getSelectedMailsIds().length > 0 && showUnread"
               @click="handleRead"/>
+        <el-dropdown
+            v-if="showMove && getSelectedMailsIds().length > 0"
+            trigger="click"
+            @command="fid => handleMoveEmails(getSelectedMailsIds(), fid)"
+        >
+          <span class="move-trigger" :title="$t('moveToFolder')">
+            <Icon class="icon" icon="fluent:folder-arrow-right-20-regular" width="20" height="20"/>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="folderStore.currentFolderId > 0" :command="0">
+                {{ $t('moveToInbox') }}
+              </el-dropdown-item>
+              <el-dropdown-item
+                  v-for="f in folderStore.folders"
+                  :key="f.folderId"
+                  :command="f.folderId"
+                  :disabled="f.folderId === folderStore.currentFolderId"
+              >
+                <span class="move-dot" :style="{ backgroundColor: f.color || '#409eff' }" />
+                {{ f.name }}
+              </el-dropdown-item>
+              <el-dropdown-item v-if="!folderStore.folders.length" divided @click="folderStore.openManager('folders')">
+                + {{ $t('folderManagerTitle') }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
 
       <div class="header-right">
@@ -197,6 +225,31 @@
               </div>
             </template>
           </el-dropdown-item>
+          <el-dropdown-item
+              v-if="showMove && folderStore.currentFolderId > 0"
+              divided
+              @click="handleMoveEmails([rightClickEmail.emailId], 0)"
+          >
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="hugeicons:mailbox-01" width="18" height="18"/>
+                <span>{{ t('moveToInbox') }}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
+          <el-dropdown-item
+              v-for="(f, idx) in (showMove ? folderStore.folders.filter(x => x.folderId !== folderStore.currentFolderId) : [])"
+              :key="`move-${f.folderId}`"
+              :divided="idx === 0 && folderStore.currentFolderId === 0"
+              @click="handleMoveEmails([rightClickEmail.emailId], f.folderId)"
+          >
+            <template #default>
+              <div class="right-dropdown-item">
+                <span class="move-dot" :style="{ backgroundColor: f.color || '#409eff' }" />
+                <span>{{ t('moveToFolder') }}: {{ f.name }}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
           <el-dropdown-item v-if="props.type === 'all-email'" @click="handleSearch('user', rightClickEmail.userEmail)">
             <template #default>
               <div class="right-dropdown-item">
@@ -242,6 +295,8 @@ import {computed, onActivated, reactive, ref, watch, nextTick, onMounted, onUnmo
 import {useEmailStore} from "@/store/email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
+import {useFolderStore} from "@/store/folder.js";
+import {emailMove} from "@/request/email.js";
 import {sleep} from "@/utils/time-utils.js"
 import {fromNow} from "@/utils/day.js";
 import {useI18n} from "vue-i18n";
@@ -303,6 +358,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  showMove: {
+    type: Boolean,
+    default: false
+  },
   highlightText: {
     type: String,
     default: ''
@@ -315,6 +374,26 @@ const {t} = useI18n()
 const settingStore = useSettingStore()
 const uiStore = useUiStore();
 const emailStore = useEmailStore();
+const folderStore = useFolderStore();
+
+async function handleMoveEmails(ids, targetFolderId) {
+  if (!ids?.length) return;
+  try {
+    await emailMove(ids, targetFolderId);
+    if (targetFolderId !== folderStore.currentFolderId) {
+      deleteEmail(ids);
+      checkAll.value = false;
+      isIndeterminate.value = false;
+    }
+    await folderStore.fetchFolders();
+    const targetName = targetFolderId === 0
+      ? t('inbox')
+      : (folderStore.folders.find(f => f.folderId === targetFolderId)?.name || '');
+    ElMessage.success(t('moveSuccess', { name: targetName }));
+  } catch (e) {
+    console.error(e);
+  }
+}
 const loading = ref(false);
 const followLoading = ref(false);
 const noLoading = ref(false);
@@ -1274,6 +1353,21 @@ function renderHighlight(value) {
       .source-tag.source-icloud {
         color: #008299;
         background: rgba(0, 130, 153, 0.12);
+      }
+
+      .move-trigger {
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+      }
+
+      .move-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 6px;
+        flex-shrink: 0;
       }
 
       .code-tag {
