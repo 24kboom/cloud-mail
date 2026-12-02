@@ -10,8 +10,8 @@
         <span>{{ $t('compose') }}</span>
       </button>
       <el-menu :collapse="false" text-color="#fff" active-text-color="#fff" style="margin-top: 6px">
-        <el-menu-item @click="router.push({name: 'email'})" index="email"
-                      :class="route.meta.name === 'email' ? 'choose-item' : ''">
+        <el-menu-item @click="openInbox" index="email"
+                      :class="(route.meta.name === 'email' && folderStore.currentFolderId === 0) ? 'choose-item' : ''">
           <Icon icon="hugeicons:mailbox-01" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('inbox')}}</span>
         </el-menu-item>
@@ -30,6 +30,26 @@
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
           <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
+
+        <!-- 自定义文件夹与自动归类 -->
+        <div class="folder-section-title">
+          <span>{{$t('folders')}}</span>
+          <button type="button" class="folder-manage-btn" @click.stop="folderStore.openManager('folders')">
+            {{$t('folderManage')}}
+          </button>
+        </div>
+        <el-menu-item
+            v-for="f in folderStore.folders"
+            :key="f.folderId"
+            :index="`folder-${f.folderId}`"
+            :class="(route.meta.name === 'email' && folderStore.currentFolderId === f.folderId) ? 'choose-item' : ''"
+            @click="openFolder(f.folderId)"
+        >
+          <span class="folder-dot" :style="{ backgroundColor: f.color || '#409eff' }" />
+          <span class="menu-name folder-item-name">{{ f.name }}</span>
+          <span v-if="f.unreadCount > 0" class="folder-badge">{{ f.unreadCount }}</span>
+        </el-menu-item>
+
         <el-menu-item @click="router.push({name: 'setting'})" index="setting"
                       :class="route.meta.name === 'setting' ? 'choose-item' : ''">
           <Icon icon="fluent:settings-48-regular" width="20" height="20" />
@@ -70,22 +90,40 @@
         </el-menu-item>
       </el-menu>
     </div>
+    <FolderManager />
   </el-scrollbar>
 </template>
 
 <script setup>
 import router from "@/router/index.js";
-import {computed} from "vue";
+import {computed, onMounted} from "vue";
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
+import {useFolderStore} from "@/store/folder.js";
+import FolderManager from "@/components/folder-manager/index.vue";
 
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
+const folderStore = useFolderStore();
 const route = useRoute();
 const logoUrl = `${import.meta.env.BASE_URL}mail.png`
 const titleUsesDisplayFont = computed(() => !/\p{Script=Han}/u.test(settingStore.settings.title || ''))
+
+onMounted(() => {
+  folderStore.fetchFolders();
+})
+
+function openInbox() {
+  folderStore.selectFolder(0);
+  router.push({name: 'email'});
+}
+
+function openFolder(folderId) {
+  folderStore.selectFolder(folderId);
+  router.push({name: 'email'});
+}
 
 function openCompose() {
   uiStore.writerRef.open()
@@ -180,6 +218,56 @@ function openCompose() {
   margin-top: 12px;
   padding-left: 20px;
   color: #fff;
+}
+
+.folder-section-title {
+  margin-top: 10px;
+  padding: 0 16px 2px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.folder-manage-btn {
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.folder-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-left: 5px;
+  margin-right: 14px;
+  flex-shrink: 0;
+}
+
+.folder-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-badge {
+  margin-left: 6px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  line-height: 16px;
 }
 
 .el-menu-item {

@@ -8,6 +8,7 @@
                :star-cancel="starCancel"
                :email-read="emailRead"
                :show-unread="true"
+               :show-move="true"
                :highlight-text="emailStore.searchParams.text"
                actionLeft="4px"
                @jump="jumpContent"
@@ -33,6 +34,7 @@
 import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {useSettingStore} from "@/store/setting.js";
+import {useFolderStore} from "@/store/folder.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
@@ -49,6 +51,7 @@ const route = useRoute();
 const emailStore = useEmailStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
+const folderStore = useFolderStore();
 const scroll = ref({})
 const sourceOptions = [
   { value: '', labelKey: 'sourceAll' },
@@ -69,6 +72,10 @@ onMounted(() => {
 
 
 watch(() => accountStore.currentAccountId, () => {
+  scroll.value.refreshList();
+})
+
+watch(() => folderStore.currentFolderId, () => {
   scroll.value.refreshList();
 })
 
@@ -116,7 +123,7 @@ async function latest() {
 
         //确保发起请求时最后一个邮件是当前账号的,或者
         if (accountId === scroll.value.latestEmail?.reqAccountId) {
-          list = await emailLatest(latestId, accountId, allReceive);
+          list = await emailLatest(latestId, accountId, allReceive, folderStore.currentFolderId);
         }
 
         //确保请求回来后，账号没有切换，时间排序没有改变，全部邮件类型没变
@@ -163,8 +170,9 @@ function cancelStar(email) {
 function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
+  const folderId = folderStore.currentFolderId;
   return emailStore.fetchList(full =>
-    emailList(accountId, allReceive, emailId, 0, size, 0, full, emailStore.searchParams)
+    emailList(accountId, allReceive, emailId, 0, size, 0, full, emailStore.searchParams, folderId)
   ).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;
